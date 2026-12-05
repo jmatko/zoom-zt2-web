@@ -15,10 +15,17 @@ stay attached.
 Used here:
 
 - **Verbatim test fixtures** (the MIT license requires the copyright and
-  permission notice to remain with copies of these files):
+  permission notice to remain with copies of these files). The required
+  notice is co-located with them in
+  [`test/fixtures/NOTICE`](test/fixtures/NOTICE) so it stays attached even
+  if someone extracts just those files:
   - `test/fixtures/EMPTY.ZT2` — from `EMPTY.ZT2` at the repo root
   - `test/fixtures/G1_everything.zt2` — from `scripts/G1_everything.zt2`
   - `test/fixtures/G3_G5_everything.zt2` — from `scripts/G3_G5_everything.zt2`
+
+  (The remaining fixtures — `SYNTH_v1.ZPTC`, `SYNTH_v2.ZPTC`,
+  `SYNTH_expected.json` — are original to this repository, not
+  third-party.)
 - **A faithful port of `pack()`** (7-bit "high-bit-byte" packing) appears in
   `test/protocol_test.js` (the `mwPack` reference used to validate
   `zoom_protocol.js`'s `pack7`), and the same algorithm — independently

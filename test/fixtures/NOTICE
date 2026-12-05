@@ -1,0 +1,49 @@
+NOTICE
+======
+
+This directory contains a mix of original test fixtures and verbatim
+copies of files from an external MIT-licensed project. The MIT license
+requires the original copyright and permission notice to remain with
+copies of that software; because these are binary files that cannot carry
+an in-file header, the required notice is provided here.
+
+Files in this directory:
+
+  - EMPTY.ZT2
+  - G1_everything.zt2
+  - G3_G5_everything.zt2
+      Verbatim copies from mungewell/zoom-zt2 (see below).
+      - EMPTY.ZT2               <- mungewell/zoom-zt2: EMPTY.ZT2
+      - G1_everything.zt2       <- mungewell/zoom-zt2: scripts/G1_everything.zt2
+      - G3_G5_everything.zt2    <- mungewell/zoom-zt2: scripts/G3_G5_everything.zt2
+
+  - SYNTH_v1.ZPTC
+  - SYNTH_v2.ZPTC
+  - SYNTH_expected.json
+      Original to this repository (j matko); not third-party.
+
+--------------------------------------------------------------------------------
+mungewell/zoom-zt2  (MIT)
+--------------------------------------------------------------------------------
+Repository:  https://github.com/mungewell/zoom-zt2
+Copyright (c) 2019 mungewell
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
