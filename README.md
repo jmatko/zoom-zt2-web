@@ -86,3 +86,18 @@ node test/protocol_test.js   # offline protocol suite (no pedal needed)
 - **[jmatko/traveler-zd2](https://github.com/jmatko/traveler-zd2)** — the
   Traveler ZD2 effect: C6000 kernel, stomphacks manifests, build scripts,
   prebuilt `.ZD2`/`.ZIC`, and the effect's design/hardware-debug notes.
+
+## License
+
+MIT — see [LICENSE](LICENSE). This project reimplements the Zoom G-series
+protocol (Zoom's own protocol; no Zoom code included) and incorporates
+material from two MIT-licensed projects, with provenance and the required
+copyright notices recorded in [THIRD_PARTY.md](THIRD_PARTY.md):
+
+- [mungewell/zoom-zt2](https://github.com/mungewell/zoom-zt2) (MIT, © 2019
+  mungewell) — the protocol this project reimplements; three test fixtures
+  under `test/fixtures/` are verbatim copies of its files, and the 7-bit
+  pack/unpack + checksum scheme follows its `pack()`.
+- [cwoodard1121/zoom-g3xn-agent-skill](https://github.com/cwoodard1121/zoom-g3xn-agent-skill)
+  (MIT, © 2026 cwoodard1121) — G3Xn-verified protocol reference (no code
+  copied).

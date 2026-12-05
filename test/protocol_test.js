@@ -80,6 +80,9 @@ t('checksum5 length 5', P.checksum5(new Uint8Array([1, 2, 3, 4, 5])).length === 
 // 6c. ZT2 (FLST_SEQ) round-trip against the real mungewell EMPTY.ZT2 sample.
 //     This is the safety check for the uninstall flow: if parse->rebuild is not
 //     byte-for-byte identical, we would corrupt the pedal's effect sequence.
+//     fixtures/EMPTY.ZT2, G1_everything.zt2 and G3_G5_everything.zt2 are verbatim
+//     copies from mungewell/zoom-zt2 (MIT, Copyright (c) 2019 mungewell);
+//     see THIRD_PARTY.md.
 {
   const fs = require('fs');
   const path = require('path');
@@ -107,7 +110,8 @@ t('checksum5 length 5', P.checksum5(new Uint8Array([1, 2, 3, 4, 5])).length === 
 
 // 7. pack7 matches mungewell reference on random data (inline reference)
 function mwPack(data) {
-  // Faithful port of mungewell/zoom-zt2 pack(): encode is a 1-indexed buffer,
+  // Faithful port of mungewell/zoom-zt2 pack() (MIT, Copyright (c) 2019
+  // mungewell; see THIRD_PARTY.md). encode is a 1-indexed buffer,
   // so the high-bit shift is >> len(encode) (2 for the 1st byte, 3 for the 2nd, ...).
   const packet = [];
   let encode = [0];
