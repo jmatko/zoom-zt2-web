@@ -55,6 +55,8 @@
       <button id="download" disabled>2 · Download XXTRVL.ZD2</button>
       <button id="verify" disabled>3 · Verify upload</button>
       <button id="disk" class="ghost" disabled>Disk usage</button>
+      <button id="rawlist" class="ghost" disabled>Raw list (read-only)</button>
+      <button id="rawlistcopy" class="ghost" disabled>Copy</button>
     </div>
     <div class="row" style="margin-top:10px">
       <button id="dlpick" class="ghost" disabled>Select all .ZD2</button>
@@ -78,6 +80,8 @@
       <label class="dim" style="font-size:12.5px"><input type="checkbox" id="delsafe" checked> protect stock/system files (never delete *.ZT2, FLST_SEQ, *.ZIR, *.ZIC)</label>
     </div>
     <div id="filelist" class="dim" style="margin-top:12px">file list appears here. First box = download, second box = delete (protected files can't be deleted).</div>
+    <div class="dim" style="font-size:12.5px; margin-top:8px">Raw list = same list session, but dumps the <b>exact bytes the pedal sends</b> (one hex line per entry). If a name appears twice <i>in one session</i>, the pedal itself is sending duplicates; if each entry is unique, any doubling you saw was UI/rendering. Read-only: only 60 25 / 60 26 / 60 27, no writes.</div>
+    <pre id="rawlistreport" style="display:none; margin-top:10px; max-height:280px; overflow:auto; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:#0b0e13; border-radius:8px; padding:10px; white-space:pre"></pre>
     <div class="row" style="margin-top:10px">
       <label class="dim" style="font-size:12.5px">optional: expected file to byte-compare in step 3 &nbsp;<input type="file" id="expectedfile"></label>
     </div>
@@ -592,7 +596,7 @@ $('connect').onclick = async ()=>{
     // also listen on output in case replies come back on the same port
     out.onmidimessage = onMidi;
     setConn('connected: '+out.name, 'ok');
-    ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest'].forEach(id=>$(id).disabled=false);
+    ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'].forEach(id=>$(id).disabled=false);
     log('connected to ' + out.name);
   }catch(e){ setConn('error: '+e.message, 'err'); log('connect error: '+e.message); }
 };
@@ -631,6 +635,50 @@ $('list').onclick = async ()=>{
     log('listed '+names.length+' files');
   }catch(e){ log('list error: '+e.message); $('result').innerHTML=`<span class="err">error: ${e.message}</span>`; }
 };
+
+// Raw list (READ-ONLY): runs the exact list session (60 25 / 60 26 / 60 27) and
+// dumps the exact reply bytes, so we can tell whether duplicates are sent by
+// the pedal or are a UI artifact. No writes of any kind.
+async function rawListDump(){
+  const lines = [];
+  const count = {};
+  const names = [];
+  let r = await request(new Uint8Array([0x60,0x25,0x00,0x00,0x2A,0x00]));
+  let n = 0, guard = 0;
+  while(r && r[0]===0x60 && r[1]===0x04 && guard++ < 400){
+    n++;
+    const name = P.listName(r) || '(undecodable)';
+    names.push(name);
+    count[name] = (count[name]||0) + 1;
+    lines.push('['+n+'] '+name+'  ::  ' + Array.from(r).map(b=>b.toString(16).padStart(2,'0')).join(' '));
+    r = await request(new Uint8Array([0x60,0x26,0x00,0x00,0x2A,0x00]));
+  }
+  await request(new Uint8Array([0x60,0x27])).catch(()=>{});
+  const dups = Object.entries(count).filter(([k,v])=>v>1);
+  const head = [
+    'raw list dump  ' + new Date().toISOString(),
+    'entries received: '+n+'  unique: '+names.length - dups.reduce((a,[,v])=>a+(v-1),0)
+  ];
+  if(dups.length) head.push('DUPLICATES IN ONE SESSION (pedal sent them): ' + dups.map(([k,v])=>k+' x'+v).join(', '));
+  else head.push('no duplicates within this session — pedal sent each entry once');
+  const txt = head.concat(lines).join('\n');
+  window._rawListReport = txt;
+  const pre = $('rawlistreport'); pre.textContent = txt; pre.style.display='block';
+  return { n, dups };
+}
+$('rawlist').onclick = async ()=>{
+  try{
+    $('rawlist').disabled = true; $('rawlistcopy').disabled = true;
+    $('rawlistreport').style.display='none';
+    log('raw list (read-only) …');
+    const { n, dups } = await rawListDump();
+    $('rawlistcopy').disabled = false;
+    $('result').innerHTML = `<div class="big ${dups.length?'err':'ok'}">${n} entries, ${dups.length?dups.length+' duplicate name(s) sent by pedal':'no duplicates in session'}</div><div class="dim" style="margin-top:6px">exact bytes dumped below — copy and paste it back.</div>`;
+    log('raw list: '+n+' entries, '+(dups.length?dups.length+' duplicate names':'no duplicates'));
+  }catch(e){ log('rawlist error: '+e.message); $('result').innerHTML=`<span class="err">error: ${e.message}</span>`; }
+  $('rawlist').disabled = false;
+};
+$('rawlistcopy').onclick = ()=>{ navigator.clipboard.writeText(window._rawListReport||''); };
 
 $('delselected').onclick = async ()=>{
   const cbs=[...filelistEl.querySelectorAll('input.delcb:checked')];
@@ -908,7 +956,7 @@ function stampFile(prefix, ext){
   return prefix+'_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds())+ext;
 }
 
-const DL_BUTTONS = ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest'];
+const DL_BUTTONS = ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'];
 let dlCancel = false, dlBusy = false;
 function setDlBusy(b){
   dlBusy = b;
