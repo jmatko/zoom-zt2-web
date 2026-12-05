@@ -657,7 +657,7 @@ async function rawListDump(){
   const dups = Object.entries(count).filter(([k,v])=>v>1);
   const head = [
     'raw list dump  ' + new Date().toISOString(),
-    'entries received: '+n+'  unique: '+names.length - dups.reduce((a,[,v])=>a+(v-1),0)
+    'entries received: '+n+'  unique: '+(names.length - dups.reduce((a,[,v])=>a+(v-1),0))
   ];
   if(dups.length) head.push('DUPLICATES IN ONE SESSION (pedal sent them): ' + dups.map(([k,v])=>k+' x'+v).join(', '));
   else head.push('no duplicates within this session — pedal sent each entry once');
