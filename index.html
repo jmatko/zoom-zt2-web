@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>G3Xn Upload Verify</title>
+<title>G3Xn File Manager</title>
 <style>
   :root { --bg:#0f1115; --panel:#181c24; --fg:#e6e9ef; --dim:#8b93a1; --ok:#3fb950; --err:#f85149; --accent:#4d8dff; }
   * { box-sizing: border-box; }
@@ -38,8 +38,8 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>G3Xn Upload Verify</h1>
-  <div class="sub">Read back, download and compare effect files on the pedal. Connect, then run the checks. Downloads are read-only; steps 4–5 and Delete write to the pedal.</div>
+  <h1>G3Xn File Manager</h1>
+  <div class="sub">List, upload and delete effect files on the Zoom G3Xn over Web MIDI. Connect first.</div>
 
   <div class="card">
     <div class="row">
@@ -51,48 +51,51 @@
 
   <div class="card">
     <div class="row">
-      <button id="list" disabled>1 · List files</button>
-      <button id="download" disabled>2 · Download XXTRVL.ZD2</button>
-      <button id="verify" disabled>3 · Verify upload</button>
+      <button id="list" disabled>List files</button>
+      <button id="upload" disabled>Upload .ZD2…</button>
+      <button id="delselected" class="danger" disabled>Delete selected</button>
+      <label class="dim" style="font-size:12.5px"><input type="checkbox" id="delsafe" checked> protect stock/system files</label>
+      <span id="status" class="status" style="margin-left:auto"></span>
+    </div>
+    <div id="filelist" class="dim" style="margin-top:12px">connect, then press List files.</div>
+    <input type="file" id="uploadfile" accept=".zd2,.ZD2" style="display:none">
+  </div>
+
+  <!-- Diagnostics (only shown with ?debug=1) -->
+  <div class="card debugonly" style="display:none">
+    <div class="row">
+      <button id="download" class="ghost" disabled>Download</button>
+      <button id="verify" class="ghost" disabled>Verify upload</button>
       <button id="disk" class="ghost" disabled>Disk usage</button>
       <button id="rawlist" class="ghost" disabled>Raw list (read-only)</button>
       <button id="rawlistcopy" class="ghost" disabled>Copy</button>
     </div>
     <div class="row" style="margin-top:10px">
       <button id="dlpick" class="ghost" disabled>Select all .ZD2</button>
-      <button id="dlsel" disabled>Download selected</button>
-      <button id="dlzd2" disabled>Download all .ZD2 (zip)</button>
+      <button id="dlsel" class="ghost" disabled>Download selected</button>
+      <button id="dlzd2" class="ghost" disabled>Download all .ZD2 (zip)</button>
       <button id="dlcancel" class="danger" disabled>Cancel</button>
     </div>
     <div class="row" style="margin-top:10px">
       <input type="text" id="dlname" placeholder="PDL_VOL.ZD2" maxlength="12" style="background:#0f1319;color:var(--fg);border:1px solid #2a3140;border-radius:8px;padding:8px;width:160px;font-family:ui-monospace,monospace">
       <button id="dlbyname" class="ghost" disabled>Download by name</button>
-      <span class="dim" style="font-size:12.5px">for a file that is not in the list, or to grab one effect without listing first</span>
     </div>
     <div id="dlprog" class="dim" style="display:none"><span id="dltext"></span><div class="bar"><i id="dlbar"></i></div></div>
     <div id="dlreport"></div>
     <div class="row" id="dlreportrow" style="margin-top:8px; display:none">
       <button id="dlreportcopy" class="ghost">Copy ZD2 header report</button>
-      <span class="dim" style="font-size:12.5px">size, group, id, target, version and CRC of each downloaded .ZD2</span>
     </div>
-    <div class="row" style="margin-top:10px">
-      <button id="delselected" class="danger" disabled>Delete selected</button>
-      <label class="dim" style="font-size:12.5px"><input type="checkbox" id="delsafe" checked> protect stock/system files (never delete *.ZT2, FLST_SEQ, *.ZIR, *.ZIC)</label>
-    </div>
-    <div id="filelist" class="dim" style="margin-top:12px">file list appears here. First box = download, second box = delete (protected files can't be deleted).</div>
-    <div class="dim" style="font-size:12.5px; margin-top:8px">Raw list = same list session, but dumps the <b>exact bytes the pedal sends</b> (one hex line per entry). If a name appears twice <i>in one session</i>, the pedal itself is sending duplicates; if each entry is unique, any doubling you saw was UI/rendering. Read-only: only 60 25 / 60 26 / 60 27, no writes.</div>
     <pre id="rawlistreport" style="display:none; margin-top:10px; max-height:280px; overflow:auto; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:#0b0e13; border-radius:8px; padding:10px; white-space:pre"></pre>
     <div class="row" style="margin-top:10px">
-      <label class="dim" style="font-size:12.5px">optional: expected file to byte-compare in step 3 &nbsp;<input type="file" id="expectedfile"></label>
+      <label class="dim" style="font-size:12.5px">expected file to byte-compare &nbsp;<input type="file" id="expectedfile"></label>
     </div>
     <div id="result" style="margin-top:12px"></div>
   </div>
 
-  <div class="card">
+  <div class="card debugonly" style="display:none">
     <div class="row">
-      <button id="seqload" disabled>4 · Manage effects (free space)</button>
+      <button id="seqload" class="ghost" disabled>Manage effects (free space)</button>
       <button id="seqbackup" class="ghost" disabled>Backup FLST_SEQ</button>
-      <span class="dim" style="font-size:12.5px">Uninstall effects from FLST_SEQ to free disk space, then delete their files. Back up the sequence first.</span>
     </div>
     <div id="seqpanel" style="margin-top:12px; display:none">
       <div id="seqinfo" class="dim" style="margin-bottom:8px"></div>
@@ -105,36 +108,15 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card debugonly" style="display:none">
     <div class="row">
-      <button id="upload" disabled>5 · Upload effect (.ZD2)</button>
-      <input type="file" id="uploadfile" accept=".zd2,.ZD2" style="display:none">
-      <span id="uploadname" class="dim" style="font-size:12.5px">no file chosen</span>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <label class="dim" style="font-size:12.5px">on-pedal name</label>
-      <input type="text" id="uploaddest" value="XXTRVL.ZD2" maxlength="12" style="background:#0f1319;color:var(--fg);border:1px solid #2a3140;border-radius:8px;padding:8px;width:140px;font-family:ui-monospace,monospace">
-      <label class="dim" style="font-size:12.5px"><input type="checkbox" id="uploadverify" checked> read back + byte-verify after upload</label>
-    </div>
-    <div id="uploadresult" style="margin-top:12px"></div>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <button id="selftest" class="ghost" disabled>6 · Protocol self-test (safe scratch file)</button>
+      <button id="selftest" class="ghost" disabled>Protocol self-test (safe scratch file)</button>
       <button id="selftestcopy" class="ghost" disabled>Copy report</button>
-    </div>
-    <div class="dim" style="font-size:12.5px; margin-top:8px">
-      Verifies the write path (v3): probes open-for-write (<code>60 20 01</code>) on real effect extensions
-      (<code>.ZD2</code> / <code>.ZIC</code> / <code>.BIN</code>), both fresh and after a terminate, then runs a full
-      write&rarr;read&rarr;delete round-trip on the first one that opens
-      (never touches FLST_SEQ or your effects). Logs every raw SysEx reply and reports which block
-      encoding the pedal uses (pack7 vs raw 8-bit), the exact status replies, and FLST_SEQ size. Cleans up after itself.
     </div>
     <pre id="selftestreport" style="display:none; margin-top:10px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; background:#0b0e13; border-radius:8px; padding:10px; white-space:pre-wrap"></pre>
   </div>
 
-  <div class="card">
+  <div class="card debugonly" style="display:none">
     <div class="row">
       <span class="dim">SysEx log</span>
       <button id="copylog" class="ghost" style="margin-left:auto">Copy log</button>
@@ -155,6 +137,8 @@ const filelistEl = document.getElementById('filelist');
 
 function log(s){ logEl.textContent += s + "\n"; logEl.scrollTop = logEl.scrollHeight; }
 function $(id){ return document.getElementById(id); }
+const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+function status(msg, cls){ const s = $('status'); s.textContent = msg||''; s.className = 'status' + (cls?' '+cls:''); }
 function setConn(s, cls){ const e=$('conn'); e.textContent=s; e.className='status '+(cls||'dim'); }
 
 // ---- WebMIDI transport: strictly request/response ----
@@ -618,6 +602,7 @@ async function saveSequence(z){
 }
 
 // ---- UI wiring ----
+if(DEBUG) document.querySelectorAll('.debugonly').forEach(el=>el.style.display='');
 $('connect').onclick = async ()=>{
   try{
     midi = await navigator.requestMIDIAccess({sysex:true, sysexAccess:true});
@@ -641,17 +626,21 @@ $('connect').onclick = async ()=>{
     for(const nm of ['SELFTST.ZD2','SELFTST.ZIC','SELFTST.BIN']){
       try{
         if(await fileExists(nm)){
-          $('result').innerHTML = '<div class="big err">⚠ STRAY SELF-TEST FILE: '+nm+' — it STALLS BOOT FOR MINUTES. Delete it now?</div>';
+          status('⚠ stray '+nm+' — stalls boot, see confirm', 'err');
           log('STRAY scratch file detected: '+nm);
           if(confirm('Delete stray self-test file '+nm+' from the pedal?\n\nIt is not a real effect and it slows every boot.')){
             const gone = await stDelete(nm, []);
-            $('result').innerHTML = '<div class="big '+(gone?'ok':'err')+'">'+(gone?'✔ '+nm+' deleted':'✘ '+nm+' could not be deleted — use the List button')+'</div>';
+            status(gone?nm+' deleted':nm+' delete FAILED', gone?'ok':'err');
             log('stray delete '+nm+' -> '+(gone?'OK':'FAILED'));
           }
         }
       }catch(e){ /* non-fatal */ }
     }
-    ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'].forEach(id=>$(id).disabled=false);
+    const main = ['list','upload','delselected'];
+    const dbg  = ['download','verify','disk','rawlist','rawlistcopy','dlpick','dlsel','dlzd2','dlbyname','seqload','seqbackup','selftest'];
+    main.forEach(id=>$(id).disabled=false);
+    if(DEBUG) dbg.forEach(id=>$(id).disabled=false);
+    status('');
   }catch(e){ setConn('error: '+e.message, 'err'); log('connect error: '+e.message); }
 };
 
@@ -663,31 +652,31 @@ function isProtected(n){
 
 $('list').onclick = async ()=>{
   try{
+    status('listing…');
     filelistEl.innerHTML=''; filelistEl.className='dim';
     const names = await listFiles();
     window._names = names;
     names.forEach(n=>{
       const d=document.createElement('div');
-      const dcb=document.createElement('input'); dcb.type='checkbox'; dcb.className='dlcb'; dcb.value=n; dcb.title='download';
-      d.appendChild(dcb);
-      const cb=document.createElement('input'); cb.type='checkbox'; cb.className='delcb'; cb.value=n; cb.title='delete'; cb.style.marginLeft='6px';
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.className='delcb'; cb.value=n; cb.title='delete';
       const prot = isProtected(n);
       if(prot){ cb.disabled=true; cb.title='protected system file'; }
       d.appendChild(cb);
       const label=document.createElement('span'); label.style.marginLeft='8px';
-      label.textContent = (n==='XXTRVL.ZD2'?'★ ':'') + n + (prot?'  (protected)':'');
+      label.textContent = n + (prot?'  (protected)':'');
       d.appendChild(label);
-      const one=document.createElement('button'); one.className='mini ghost'; one.textContent='⬇'; one.title='download '+n;
-      one.onclick=()=>runDownload([n]);
-      d.appendChild(one);
-      if(n==='XXTRVL.ZD2') d.className='hit';
+      if(DEBUG){
+        const one=document.createElement('button'); one.className='mini ghost'; one.textContent='⬇'; one.title='download '+n;
+        one.onclick=()=>runDownload([n]);
+        d.appendChild(one);
+      }
       filelistEl.appendChild(d);
     });
     filelistEl.className='';
-    const delBtn=$('delselected'); delBtn.disabled = names.length===0;
-    $('result').innerHTML = `<div class="big ${names.includes('XXTRVL.ZD2')?'ok':'err'}">${names.includes('XXTRVL.ZD2')?'✔ XXTRVL.ZD2 present':'✘ XXTRVL.ZD2 NOT found'}</div>`;
+    $('delselected').disabled = names.length===0;
+    status(names.length+' files', 'ok');
     log('listed '+names.length+' files');
-  }catch(e){ log('list error: '+e.message); $('result').innerHTML=`<span class="err">error: ${e.message}</span>`; }
+  }catch(e){ log('list error: '+e.message); status('list error: '+e.message, 'err'); }
 };
 
 // Raw list (READ-ONLY): runs the exact list session (60 25 / 60 26 / 60 27) and
@@ -746,14 +735,15 @@ $('delselected').onclick = async ()=>{
   for(const n of names){
     try{
       const r = await deleteFile(n);
-      const good = r && r[0]===0x60 && r[1]===0x04;
+      // On G3Xn, 60 24 on an EXISTING file deletes it and replies 60 03 00 00 00 00 00.
+      const good = r && r[0]===0x60 && ((r[1]===0x04) || (r[1]===0x03 && r[2]===0x00 && r[3]===0x00));
       if(good) ok++; else fail++;
       log('delete '+n+' -> '+(good?'OK':'rejected '+Array.from(r||[]).map(b=>b.toString(16)).join(' ')));
     }catch(e){ fail++; log('delete '+n+' error: '+e.message); }
   }
   // refresh the list
   $('list').onclick();
-  $('result').innerHTML = `<div class="big ${fail===0?'ok':'err'}">Deleted ${ok} file(s)${fail?`, ${fail} failed`:''}</div><div class="dim" style="margin-top:6px">re-ran list — check Disk usage to confirm space freed</div>`;
+  status(`deleted ${ok}${fail?', '+fail+' failed':''}`, fail?'err':'ok');
 };
 
 $('download').onclick = async ()=>{
@@ -867,7 +857,7 @@ $('seqapply').onclick = async ()=>{
     for(const n of names){
       try{
         const r = await deleteFile(n);
-        const good = r && r[0]===0x60 && r[1]===0x04;
+        const good = r && r[0]===0x60 && ((r[1]===0x04) || (r[1]===0x03 && r[2]===0x00 && r[3]===0x00));
         if(good) ok++; else fail++;
         log('delete '+n+' -> '+(good?'OK':'rejected '+Array.from(r||[]).map(b=>b.toString(16)).join(' ')));
       }catch(e){ fail++; log('delete '+n+' error: '+e.message); }
@@ -877,48 +867,38 @@ $('seqapply').onclick = async ()=>{
   }catch(e){ log('apply error: '+e.message); $('seqresult').innerHTML='<span class="err">'+e.message+'</span>'; }
 };
 
-// ---- Upload (.ZD2) ----
+// ---- Upload (.ZD2): one button opens the picker, then uploads + verifies ----
+$('upload').onclick = ()=>{ $('uploadfile').value=''; $('uploadfile').click(); };
+
 $('uploadfile').onchange = async ()=>{
   const f = $('uploadfile').files[0];
   if(!f) return;
-  $('uploadname').textContent = f.name + ' (' + f.size + ' B)';
-  if(/\.ZD2$/i.test(f.name) && f.name.length<=12){ $('uploaddest').value = f.name.toUpperCase(); }
+  // On-pedal name: uppercase, max 12 chars (pedal limit).
+  let dest = f.name.toUpperCase();
+  if(dest.length > 12){
+    const dot = dest.lastIndexOf('.');
+    dest = (dot>0 ? dest.slice(0,dot).slice(0,12-(dest.length-dot)) + dest.slice(dot) : dest.slice(0,12));
+  }
   const buf = new Uint8Array(await f.arrayBuffer());
-  window._uploadSrc = buf;
-  const h = P.parseZd2Header(buf);
-  $('uploadresult').innerHTML = h
-    ? `<div class="dim">loaded ${f.name} — ${h.name}, group 0x${h.group.toString(16)} (${h.groupname}), id 0x${h.id.toString(16).padStart(8,'0')}, ${buf.length} B. Click Upload to write to the pedal.</div>`
-    : `<div class="err">loaded ${f.name} (${buf.length} B) but it is not a valid ZD2 (magic mismatch) — upload will likely be rejected.</div>`;
-  log('loaded ' + f.name + ' (' + buf.length + ' B)');
-};
-
-$('upload').onclick = async ()=>{
-  const src = window._uploadSrc;
-  const dest = $('uploaddest').value.trim();
-  if(!src){ $('uploadresult').innerHTML='<span class="err">choose a .ZD2 file first</span>'; $('uploadfile').click(); return; }
-  if(!dest || dest.length>12){ $('uploadresult').innerHTML='<span class="err">on-pedal name must be 1-12 chars</span>'; return; }
-  if(!confirm('Upload '+src.length+' B to the pedal as '+dest+'?\n\nThis overwrites any existing file with that name.')) return;
   const up = $('upload'); up.disabled = true;
-  $('uploadresult').innerHTML='<div class="dim">uploading…</div>';
   try{
-    log('=== upload '+dest+' ('+src.length+' B) ===');
-    await uploadFile(dest, src);
+    status(`uploading ${dest}…`);
+    log('=== upload '+dest+' ('+buf.length+' B) ===');
+    await uploadFile(dest, buf);
     log('upload sequence complete');
-    if($('uploadverify').checked){
-      $('uploadresult').innerHTML='<div class="dim">reading back to verify…</div>';
-      await delay(800);   // let the pedal commit the write before reading back
-      const back = await downloadFile(dest);
-      let ok = back.length===src.length, firstDiff=-1;
-      if(ok){ for(let i=0;i<back.length;i++){ if(back[i]!==src[i]){ firstDiff=i; ok=false; break; } } }
-      window._downloaded = back; window._expected = src;
-      $('uploadresult').innerHTML = `<div class="big ${ok?'ok':'err'}">${ok?'✔ UPLOAD VERIFIED — '+dest+' matches byte-for-byte ('+back.length+' B)':'✘ VERIFY FAILED — '+dest+' differs at byte '+(firstDiff<0?'size':' '+firstDiff)}</div><div class="dim" style="margin-top:6px">${ok?'run Disk usage / List to confirm on the pedal.':'the file was written but does not match the source — check the SysEx log for a rejected block.'}</div>`;
-      log('verify: '+(ok?'PASS':'FAIL'));
-    } else {
-      $('uploadresult').innerHTML='<div class="big ok">✔ upload sequence sent</div><div class="dim" style="margin-top:6px">verification skipped — run List / Download to confirm.</div>';
-    }
+    status('verifying…');
+    await delay(800);   // let the pedal commit the write before reading back
+    const back = await downloadFile(dest);
+    let ok = back.length===buf.length, firstDiff=-1;
+    if(ok){ for(let i=0;i<back.length;i++){ if(back[i]!==buf[i]){ firstDiff=i; ok=false; break; } } }
+    window._downloaded = back; window._expected = buf;   // for the debug Verify button
+    status(ok?`✔ ${dest} verified (${back.length} B)`:`✘ verify FAILED ${dest}`+(firstDiff>=0?' @ byte '+firstDiff:''), ok?'ok':'err');
+    log('verify: '+(ok?'PASS':'FAIL'));
+    // refresh the list so the new/updated file shows up
+    if(window._names) $('list').onclick();
   }catch(e){
     log('upload error: '+e.message);
-    $('uploadresult').innerHTML='<span class="err">upload error: '+e.message+'</span>';
+    status('upload error: '+e.message, 'err');
   }finally{ up.disabled = false; }
 };
 
@@ -1011,11 +991,13 @@ function stampFile(prefix, ext){
   return prefix+'_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+'-'+p(d.getMinutes())+'-'+p(d.getSeconds())+ext;
 }
 
-const DL_BUTTONS = ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'];
+const DL_BUTTONS = ['list','upload','delselected'];
+const DEBUG_BUTTONS = ['download','verify','disk','seqload','seqbackup','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'];
 let dlCancel = false, dlBusy = false;
 function setDlBusy(b){
   dlBusy = b;
   DL_BUTTONS.forEach(id=>{ $(id).disabled = b || !port; });
+if(DEBUG) DEBUG_BUTTONS.forEach(id=>{ const el=$(id); if(el) el.disabled = b || !port; });
   $('dlcancel').disabled = !b;
   document.querySelectorAll('#filelist button.mini').forEach(x=>x.disabled=b);
 }
