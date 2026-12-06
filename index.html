@@ -334,9 +334,24 @@ const ST_PAYLOAD = (()=>{ const a=new Uint8Array(1000); for(let i=0;i<a.length;i
 function hexBytes(b, n){ return Array.from(b, x=>x.toString(16).padStart(2,'0')).slice(0,n).join(' '); }
 
 async function stDelete(name, report){
+  // Delete (60 24) is only accepted when the file subsystem is in a terminated
+  // (clean) state — same precondition as open-write. A stray SELFTST.* .ZD2
+  // that survives the self-test STALLS PEDAL BOOT FOR MINUTES (see notes/15),
+  // so: terminate first, verify with a status check, retry once if present.
+  await request(new Uint8Array([0x60,0x09])).catch(()=>{});
+  await delay(200);
   const r = await deleteFile(name).catch(e=>({err:e.message}));
-  const gone = !(await fileExists(name));
-  report.push('  delete: '+hexBytes(r||[],10)+' ; gone='+(gone?'yes':'NO'));
+  let gone = !(await fileExists(name));
+  if(!gone){
+    report.push('  delete: '+hexBytes(r||[],10)+' ; still present — retrying after terminate');
+    await request(new Uint8Array([0x60,0x09])).catch(()=>{});
+    await delay(300);
+    const r2 = await deleteFile(name).catch(e=>({err:e.message}));
+    gone = !(await fileExists(name));
+    report.push('  delete retry: '+hexBytes(r2||[],10)+' ; gone='+(gone?'yes':'NO'));
+  } else {
+    report.push('  delete: '+hexBytes(r||[],10)+' ; gone=yes');
+  }
   return gone;
 }
 
@@ -528,13 +543,21 @@ async function runSelfTest(){
   finally{
     // [7] ALWAYS clean up every scratch name that exists
     try{
+      const stranded = [];
       for(const nm of ST_NAMES){
         if(await fileExists(nm)){
           const gone = await stDelete(nm, report);
-          if(!gone) fail.push('cleanup: '+nm+' still present — delete it manually');
+          if(!gone) stranded.push(nm);
         }
       }
-      report.push('[7] cleanup: all scratch names checked/removed');
+      if(stranded.length){
+        report.push('[7] WARNING: scratch file(s) NOT deleted: '+stranded.join(', '));
+        report.push('    A leftover SELFTST.* .ZD2 STALLS PEDAL BOOT FOR MINUTES (notes/15).');
+        report.push('    Delete it from the List UI right now (it is not protected).');
+        fail.push('cleanup: '+stranded.join(', ')+' still present');
+      } else {
+        report.push('[7] cleanup: all scratch names checked/removed');
+      }
     }catch(e){ fail.push('cleanup: '+e.message); }
   }
   report.push('=== SUMMARY: ' + (fail.length ? 'FAILURES: '+fail.join(' | ') : 'ALL STEPS OK') + ' ===');
@@ -596,8 +619,24 @@ $('connect').onclick = async ()=>{
     // also listen on output in case replies come back on the same port
     out.onmidimessage = onMidi;
     setConn('connected: '+out.name, 'ok');
-    ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'].forEach(id=>$(id).disabled=false);
     log('connected to ' + out.name);
+    // Guard (notes/15): a stranded self-test scratch file STALLS PEDAL BOOT
+    // FOR MINUTES. Check before enabling the buttons so the status checks
+    // can't race another button's request/response.
+    for(const nm of ['SELFTST.ZD2','SELFTST.ZIC','SELFTST.BIN']){
+      try{
+        if(await fileExists(nm)){
+          $('result').innerHTML = '<div class="big err">⚠ STRAY SELF-TEST FILE: '+nm+' — it STALLS BOOT FOR MINUTES. Delete it now?</div>';
+          log('STRAY scratch file detected: '+nm);
+          if(confirm('Delete stray self-test file '+nm+' from the pedal?\n\nIt is not a real effect and it slows every boot.')){
+            const gone = await stDelete(nm, []);
+            $('result').innerHTML = '<div class="big '+(gone?'ok':'err')+'">'+(gone?'✔ '+nm+' deleted':'✘ '+nm+' could not be deleted — use the List button')+'</div>';
+            log('stray delete '+nm+' -> '+(gone?'OK':'FAILED'));
+          }
+        }
+      }catch(e){ /* non-fatal */ }
+    }
+    ['list','download','verify','disk','delselected','seqload','seqbackup','upload','dlpick','dlsel','dlzd2','dlbyname','selftest','rawlist','rawlistcopy'].forEach(id=>$(id).disabled=false);
   }catch(e){ setConn('error: '+e.message, 'err'); log('connect error: '+e.message); }
 };
 
