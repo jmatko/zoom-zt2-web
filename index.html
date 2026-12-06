@@ -219,7 +219,22 @@ async function downloadFile(name, opts){
   opts = opts || {};
   const c = new TextEncoder().encode(name + '\x00');
   if(!await fileExists(name)) throw new Error('file not found on pedal: '+name);
-  await request(new Uint8Array([0x60,0x20,0x02,0,0,0,0,0,0,0,0,0, ...c]));
+  // After a write session the pedal's file subsystem may not be cleanly
+  // re-openable for read immediately (open-read rejected with 60 03 7f..).
+  // Settle, then terminate to reset state, then open-read; retry once.
+  await delay(300);
+  await request(new Uint8Array([0x60,0x09])).catch(()=>{});   // terminate (reset)
+  await delay(150);
+  let orr = await request(new Uint8Array([0x60,0x20,0x02,0,0,0,0,0,0,0,0,0, ...c]));
+  if(!(orr && orr[0]===0x60 && orr[1]===0x04)){
+    // rejected: terminate again and retry once
+    await request(new Uint8Array([0x60,0x09])).catch(()=>{});
+    await delay(300);
+    orr = await request(new Uint8Array([0x60,0x20,0x02,0,0,0,0,0,0,0,0,0, ...c]));
+    if(!(orr && orr[0]===0x60 && orr[1]===0x04)){
+      throw new Error('open-read rejected for '+name+' (reply '+hexBytes(orr||[],8)+') — pedal may need a power-cycle');
+    }
+  }
   const chunks = [];
   let guard = 0, got = 0, cancelled = false, failure = null;
   try{
@@ -891,6 +906,7 @@ $('upload').onclick = async ()=>{
     log('upload sequence complete');
     if($('uploadverify').checked){
       $('uploadresult').innerHTML='<div class="dim">reading back to verify…</div>';
+      await delay(800);   // let the pedal commit the write before reading back
       const back = await downloadFile(dest);
       let ok = back.length===src.length, firstDiff=-1;
       if(ok){ for(let i=0;i<back.length;i++){ if(back[i]!==src[i]){ firstDiff=i; ok=false; break; } } }
