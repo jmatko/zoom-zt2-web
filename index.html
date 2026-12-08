@@ -52,13 +52,13 @@
   <div class="card">
     <div class="row">
       <button id="list" disabled>List files</button>
-      <button id="upload" disabled>Upload .ZD2…</button>
+      <button id="upload" disabled>Upload .ZD2 + .ZIC…</button>
       <button id="delselected" class="danger" disabled>Delete selected</button>
       <label class="dim" style="font-size:12.5px"><input type="checkbox" id="delsafe" checked> protect stock/system files</label>
       <span id="status" class="status" style="margin-left:auto"></span>
     </div>
     <div id="filelist" class="dim" style="margin-top:12px">connect, then press List files.</div>
-    <input type="file" id="uploadfile" accept=".zd2,.ZD2" style="display:none">
+    <input type="file" id="uploadfile" accept=".zd2,.ZD2,.zic,.ZIC" multiple style="display:none">
   </div>
 
   <!-- Diagnostics (only shown with ?debug=1) -->
@@ -871,34 +871,45 @@ $('seqapply').onclick = async ()=>{
 $('upload').onclick = ()=>{ $('uploadfile').value=''; $('uploadfile').click(); };
 
 $('uploadfile').onchange = async ()=>{
-  const f = $('uploadfile').files[0];
-  if(!f) return;
-  // On-pedal name: uppercase, max 12 chars (pedal limit).
-  let dest = f.name.toUpperCase();
-  if(dest.length > 12){
-    const dot = dest.lastIndexOf('.');
-    dest = (dot>0 ? dest.slice(0,dot).slice(0,12-(dest.length-dot)) + dest.slice(dot) : dest.slice(0,12));
-  }
-  const buf = new Uint8Array(await f.arrayBuffer());
+  const files = Array.from($('uploadfile').files||[]);
+  if(!files.length) return;
   const up = $('upload'); up.disabled = true;
+  // On-pedal name: uppercase, max 12 chars (pedal limit).
+  const pedName = (n)=>{
+    let dest = n.toUpperCase();
+    if(dest.length > 12){
+      const dot = dest.lastIndexOf('.');
+      dest = (dot>0 ? dest.slice(0,dot).slice(0,12-(dest.length-dot)) + dest.slice(dot) : dest.slice(0,12));
+    }
+    return dest;
+  };
   try{
-    status(`uploading ${dest}…`);
-    log('=== upload '+dest+' ('+buf.length+' B) ===');
-    await uploadFile(dest, buf);
-    log('upload sequence complete');
-    status('verifying…');
-    await delay(800);   // let the pedal commit the write before reading back
-    const back = await downloadFile(dest);
-    let ok = back.length===buf.length, firstDiff=-1;
-    if(ok){ for(let i=0;i<back.length;i++){ if(back[i]!==buf[i]){ firstDiff=i; ok=false; break; } } }
-    window._downloaded = back; window._expected = buf;   // for the debug Verify button
-    status(ok?`✔ ${dest} verified (${back.length} B)`:`✘ verify FAILED ${dest}`+(firstDiff>=0?' @ byte '+firstDiff:''), ok?'ok':'err');
-    log('verify: '+(ok?'PASS':'FAIL'));
-    // refresh the list so the new/updated file shows up
+    // Upload + verify each selected file. The pedal shows an effect's icon from
+    // its .ZIC companion, so select the .ZD2 AND its .ZIC together (same stem).
+    let lastOk = false, lastBuf = null, lastName = '';
+    for(const f of files){
+      const dest = pedName(f.name);
+      const buf = new Uint8Array(await f.arrayBuffer());
+      status(`uploading ${dest}…`);
+      log('=== upload '+dest+' ('+buf.length+' B) ===');
+      await uploadFile(dest, buf);
+      log('upload sequence complete');
+      status('verifying…');
+      await delay(800);   // let the pedal commit the write before reading back
+      const back = await downloadFile(dest);
+      let ok = back.length===buf.length, firstDiff=-1;
+      if(ok){ for(let i=0;i<back.length;i++){ if(back[i]!==buf[i]){ firstDiff=i; ok=false; break; } } }
+      window._downloaded = back; window._expected = buf;   // for the debug Verify button
+      status(ok?`✔ ${dest} verified (${back.length} B)`:`✘ verify FAILED ${dest}`+(firstDiff>=0?' @ byte '+firstDiff:''), ok?'ok':'err');
+      log('verify: '+(ok?'PASS':'FAIL'));
+      if(ok){ lastOk = true; lastBuf = buf; lastName = dest; }
+    }
+    // refresh the list so the new/updated files show up
     if(window._names) $('list').onclick();
     // A file on disk is NOT the same as an installed effect: the pedal's FX
-    // list is driven by FLST_SEQ.ZT2. Add the entry so it actually shows up.
-    if(ok) await installEffectInSeq(dest, buf);
+    // list is driven by FLST_SEQ.ZT2. Add the entry (for the .ZD2) so it shows up.
+    // The .ZIC (icon) rides along as a plain file; the pedal pairs it by stem.
+    if(lastOk && /\.ZD2$/i.test(lastName)) await installEffectInSeq(lastName, lastBuf);
   }catch(e){
     log('upload error: '+e.message);
     status('upload error: '+e.message, 'err');
