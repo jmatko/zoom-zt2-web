@@ -52,13 +52,13 @@
   <div class="card">
     <div class="row">
       <button id="list" disabled>List files</button>
-      <button id="upload" disabled>Upload .ZD2 + .ZIC…</button>
+      <button id="upload" disabled>Upload .ZD2…</button>
       <button id="delselected" class="danger" disabled>Delete selected</button>
       <label class="dim" style="font-size:12.5px"><input type="checkbox" id="delsafe" checked> protect stock/system files</label>
       <span id="status" class="status" style="margin-left:auto"></span>
     </div>
     <div id="filelist" class="dim" style="margin-top:12px">connect, then press List files.</div>
-    <input type="file" id="uploadfile" accept=".zd2,.ZD2,.zic,.ZIC" multiple style="display:none">
+    <input type="file" id="uploadfile" accept=".zd2,.ZD2" multiple style="display:none">
   </div>
 
   <!-- Diagnostics (only shown with ?debug=1) -->
@@ -131,6 +131,7 @@
 "use strict";
 const P = window.ZoomProtocol;
 let midi = null, port = null;
+let pedalFamily = 'unknown';   // 'msplus' | 'gseries' | 'unknown' — from MIDI port name
 const logEl = document.getElementById('log');
 const resultEl = document.getElementById('result');
 const filelistEl = document.getElementById('filelist');
@@ -620,6 +621,7 @@ $('connect').onclick = async ()=>{
     out.onmidimessage = onMidi;
     setConn('connected: '+out.name, 'ok');
     log('connected to ' + out.name);
+    applyPedalFamily(detectPedalFamily(out.name), out.name);
     // Guard (notes/15): a stranded self-test scratch file STALLS PEDAL BOOT
     // FOR MINUTES. Check before enabling the buttons so the status checks
     // can't race another button's request/response.
@@ -867,6 +869,35 @@ $('seqapply').onclick = async ()=>{
   }catch(e){ log('apply error: '+e.message); $('seqresult').innerHTML='<span class="err">'+e.message+'</span>'; }
 };
 
+// ---- Pedal family detection ----
+// The G3Xn's SysEx protocol has no model/identity query command (confirmed by
+// exhaustive search of mungewell's protocol docs + the raw capture analysis),
+// so the only available signal is the MIDI port name the pedal advertises.
+// mungewell's zoomzt2.py distinguishes the families the same way:
+//   midinames = ["ZOOM G", "ZOOM MS Plus Series"]
+// MS Plus pedals pair every .ZD2 with a .ZIC icon companion file; G-series
+// pedals (G1Four / G3n / G3Xn / G5n …) carry the icon INSIDE the .ZD2
+// (ICON chunk @128) and need no companion. Default is conservative:
+// anything that is not clearly an MS Plus pedal gets the G3Xn .ZD2-only flow.
+function detectPedalFamily(name){
+  if(/MS\s*(Plus|\d)/i.test(name)) return 'msplus';
+  return 'gseries';   // "ZOOM G3Xn", "ZOOM G…", or unknown → G-series flow
+}
+function applyPedalFamily(fam, portName){
+  pedalFamily = fam;
+  const inp = $('uploadfile'), btn = $('upload');
+  if(fam === 'msplus'){
+    inp.accept = '.zd2,.ZD2,.zic,.ZIC';
+    btn.innerHTML = 'Upload .ZD2 + .ZIC…';
+    btn.title = 'MS Plus pedal: select the .ZD2 and its .ZIC icon together (same stem)';
+  }else{
+    inp.accept = '.zd2,.ZD2';
+    btn.innerHTML = 'Upload .ZD2…';
+    btn.title = 'G-series pedal (G3Xn): the icon is embedded in the .ZD2, no .ZIC needed';
+  }
+  log('pedal family: '+fam+(portName?' (port: '+portName+')':''));
+}
+
 // ---- Upload (.ZD2): one button opens the picker, then uploads + verifies ----
 $('upload').onclick = ()=>{ $('uploadfile').value=''; $('uploadfile').click(); };
 
@@ -884,8 +915,9 @@ $('uploadfile').onchange = async ()=>{
     return dest;
   };
   try{
-    // Upload + verify each selected file. The pedal shows an effect's icon from
-    // its .ZIC companion, so select the .ZD2 AND its .ZIC together (same stem).
+    // Upload + verify each selected file. On MS Plus pedals the icon lives in a
+    // companion .ZIC, so select the .ZD2 AND its .ZIC together (same stem).
+    // On G-series pedals the icon is inside the .ZD2 and .ZICs are not used.
     let lastOk = false, lastBuf = null, lastName = '';
     for(const f of files){
       const dest = pedName(f.name);
@@ -908,7 +940,8 @@ $('uploadfile').onchange = async ()=>{
     if(window._names) $('list').onclick();
     // A file on disk is NOT the same as an installed effect: the pedal's FX
     // list is driven by FLST_SEQ.ZT2. Add the entry (for the .ZD2) so it shows up.
-    // The .ZIC (icon) rides along as a plain file; the pedal pairs it by stem.
+    // On MS Plus pedals the .ZIC (icon) rides along as a plain file; the pedal
+    // pairs it by stem. G-series pedals need no companion file.
     if(lastOk && /\.ZD2$/i.test(lastName)) await installEffectInSeq(lastName, lastBuf);
   }catch(e){
     log('upload error: '+e.message);
