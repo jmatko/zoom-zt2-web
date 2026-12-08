@@ -896,11 +896,41 @@ $('uploadfile').onchange = async ()=>{
     log('verify: '+(ok?'PASS':'FAIL'));
     // refresh the list so the new/updated file shows up
     if(window._names) $('list').onclick();
+    // A file on disk is NOT the same as an installed effect: the pedal's FX
+    // list is driven by FLST_SEQ.ZT2. Add the entry so it actually shows up.
+    if(ok) await installEffectInSeq(dest, buf);
   }catch(e){
     log('upload error: '+e.message);
     status('upload error: '+e.message, 'err');
   }finally{ up.disabled = false; }
 };
+
+// ---- Install: add an uploaded .ZD2 to FLST_SEQ so it shows in the FX list ----
+// The pedal only lists effects that FLST_SEQ.ZT2 references. Uploading the file
+// is not enough; we must append a sequence entry (filename/version/id, installed=1).
+async function installEffectInSeq(filename, zd2buf){
+  try{
+    const h = P.parseZd2Header(zd2buf);
+    if(!h){ log('install: could not parse ZD2 header, skipping FLST_SEQ add'); return; }
+    // mungewell enforces id top byte == group; derive the group from the id so the
+    // entry lands in the right group even if the header group byte is off.
+    const group = (h.id >>> 24) & 0xFF;
+    status('installing into FLST_SEQ (' + (h.name || filename) + ', grp ' + group + ')\u2026');
+    log('install: adding ' + filename + ' to FLST_SEQ (group ' + group + ', id 0x' + (h.id>>>0).toString(16) + ')');
+    let z = window._seq;
+    if(!z) z = await loadSequence();
+    const already = z.groups.some(g => g.entries.some(e => e.filename === filename));
+    if(already){ log('install: ' + filename + ' already in FLST_SEQ, nothing to do'); status('\u2714 ' + filename + ' already installed', 'ok'); return; }
+    z = P.zt2AddEffect(z, { filename: filename, version: h.version, installed: 1, id: h.id });
+    await saveSequence(z);
+    window._seq = z;
+    status('\u2714 ' + filename + ' uploaded AND installed \u2014 it should now appear in the FX list', 'ok');
+    log('install: FLST_SEQ updated; effect is now installed');
+  }catch(e){
+    log('install error: ' + e.message);
+    status('\u26a0 file uploaded but FLST_SEQ install failed: ' + e.message + ' \u2014 use Manage effects to retry', 'err');
+  }
+}
 
 // ---- Backup FLST_SEQ (READ-ONLY: download + sanity-check + save to disk) ----
 // Only calls downloadFile() (open-for-read 60 20 02). It NEVER sends
